@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flip 7 scorer</title>
+<meta name="description" content="A mobile score keeper for the card game Flip 7. A players screen saves names and how many games each has won; a game screen takes each round score from the number keypad, with buttons for x2, plus cards and the 15 point Flip 7 bonus. Turquoise background with white player rows and progress bars. Also known as a Flip 7 score sheet, scoreboard or calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#19b5b0,#06302f);--on:light-dark(#052b2a,#e6fbf9);--card:light-dark(#fff,#0d4543);--ink:light-dark(#0b2b2a,#effcfb);--soft:light-dark(#48615f,#a9cfcc);--line:light-dark(#d5e6e5,#1f5f5c);--hot:#d42f1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.4 Rubik,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+main{max-width:640px;margin:auto;padding:20px 16px 120px}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:12px;padding:0 16px;font-weight:700;cursor:pointer;background:var(--card);color:var(--ink);touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+input{height:48px;border:2px solid var(--line);border-radius:12px;padding:0 14px;background:var(--card);color:var(--ink);width:100%}
+:focus-visible{outline:3px solid var(--on);outline-offset:2px}dialog :focus-visible{outline-color:var(--ink)}
+.hot{background:var(--hot);color:#fff}.plain{background:none;color:inherit;text-decoration:underline;text-underline-offset:3px;padding:0 8px}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0}h2{font-size:20px;margin:32px 0 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+header p{margin:4px 0 0;font-weight:500}
+#win{background:var(--hot);color:#fff;border-radius:16px;padding:16px;margin-bottom:12px;font-size:22px;font-weight:800;line-height:1.2}
+#win small{display:block;font-size:15px;font-weight:500;margin-top:4px}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.p{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;text-align:left;padding:12px 14px;border-radius:16px;font-weight:500}
+.p:disabled{opacity:1}
+.p b{font-size:19px;overflow-wrap:anywhere}.p strong{font-size:30px;font-weight:800;line-height:1;min-width:2ch;text-align:right}
+.tag{font-size:15px;font-weight:700;border-radius:99px;padding:5px 11px;background:var(--line);white-space:nowrap}.tag.b{background:var(--hot);color:#fff}.tag.w{background:none;border:2px dashed var(--soft);color:var(--soft);padding:3px 9px}
+.bar{grid-column:1/-1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:#0c8a86;border-radius:9px}.lead .bar i{background:var(--hot)}
+.ed{display:flex;gap:8px}
+#add{display:flex;gap:8px;margin-top:12px}#add button{flex:none}
+#empty{font-size:18px;margin:0 0 4px;max-width:32ch}
+</style>
+<header><div><h1>Flip 7 scorer</h1><p id="sub"></p></div><button id="edit" aria-pressed="false">Edit players</button><button id="exit">Exit game</button></header>
+<div id="win" role="status" hidden></div>
+<p id="empty">Add everyone who plays. Names and wins are saved on this phone.</p>
+<ul id="list"></ul>
+<div id="setup">
+<form id="add"><input id="name" aria-label="Player name" placeholder="Player name" autocomplete="off" autocapitalize="words" maxlength="30" enterkeyhint="done"><button>Add player</button></form>
+<style>
+.opt{margin-top:28px}.opt label{display:flex;align-items:center;gap:10px;font-weight:500}.opt input{width:92px}
+.p[aria-pressed=false]{opacity:.55}.p[aria-pressed]{grid-template-columns:28px minmax(0,1fr) auto}
+.tick{width:26px;height:26px;border-radius:8px;border:2px solid var(--soft);display:grid;place-items:center}
+[aria-pressed=true]>.tick{background:var(--hot);border-color:var(--hot)}[aria-pressed=true]>.tick::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+</style>
+<div class="opt"><label>Play to <input id="target" type="number" inputmode="numeric" min="1" step="1"></label></div>
+</div>
+</main>
+
+<style>
+#foot{position:fixed;inset:auto 0 0;background:var(--bg);padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:2px solid color-mix(in srgb,var(--on) 18%,transparent)}
+#foot button{display:block;width:100%;max-width:608px;margin:auto;min-height:54px;font-size:18px}#foot button:disabled{opacity:1;background:none;color:var(--on)}
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:100%;max-width:520px;overscroll-behavior:contain}
+dialog::backdrop{background:#021a19b0}
+#sheet{margin:0 auto auto;border-radius:0 0 22px 22px;max-height:100dvh;overflow:auto}
+#sheet form{padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.top h2{margin:0;font-size:22px;line-height:1.15;overflow-wrap:anywhere}.top p{margin:2px 0 0;color:var(--soft);font-size:15px}
+#pts{font-size:46px;font-weight:800;line-height:1;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cards button{padding:0;height:50px;font-size:20px;font-weight:800;border:2px solid var(--line);background:var(--card)}
+.cards [aria-pressed=true]{background:#a34a00;border-color:#a34a00;color:#fff;box-shadow:inset 0 0 0 3px #fff}
+.cards :last-child{grid-column:span 2}
+#typed{height:64px;font-size:32px;font-weight:800}
+.go{display:flex;gap:8px}.go button{flex:1;min-height:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.go button:not(.hot){background:var(--line)}
+#ask{margin:auto;width:calc(100% - 32px);max-width:380px;border-radius:20px;padding:20px}#ask p{margin:0 0 16px;font-size:18px;font-weight:500}
+</style>
+<div id="foot" hidden><button id="end" class="hot"></button></div>
+
+<dialog id="sheet" aria-labelledby="who"><form>
+<div class="top"><div><h2 id="who"></h2><p>Total of number cards</p></div><div id="pts" aria-live="polite"></div></div>
+<input id="typed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" enterkeyhint="next" aria-label="Total of number cards" placeholder="0">
+<div class="cards" id="mods" role="group" aria-label="Bonus cards"></div>
+<div class="go"><button type="button" id="done">Done</button><button id="next" class="hot"></button></div>
+</form></dialog>
+<dialog id="ask"><p id="q"></p><div class="go"><button id="no">Cancel</button><button id="yes" class="hot"></button></div></dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i),KEY='flip7-scorer-v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const MODS=['x2','+2','+4','+6','+8','+10','+15'];
+// S is saved on the phone: players, their wins and the target. G is the game in play and is never saved.
+let S={target:200,players:[],n:1},G=null,at=null,editing=false,onYes=null;
+
+const score=e=>e?(e.typed||0)*(e.mods.includes('x2')?2:1)+e.mods.reduce((a,m)=>a+(m==='x2'?0:+m),0):0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const playing=()=>S.players.filter(p=>G.ids.includes(p.id));
+const best=()=>{const top=Math.max(0,...G.ids.map(i=>G.total[i]));return {top,who:playing().filter(p=>top>0&&G.total[p.id]===top)}};
+
+function render(){
+  const any=S.players.length>0;if(!any||G)editing=false;
+  $('setup').hidden=!!G;$('empty').hidden=!!G||any;$('edit').hidden=!!G||!any;$('exit').hidden=!G||G.over;$('win').hidden=true;
+  $('edit').textContent=editing?'Done':'Edit players';$('edit').setAttribute('aria-pressed',editing);
+  if(G){
+    const {top,who}=best();
+    $('sub').textContent=G.over?'Game over':`Round ${G.no}, first to ${S.target}`;
+    if(top>=S.target){$('win').hidden=false;$('win').innerHTML=G.over?`${esc(who[0].name)} wins with ${top}`:`Tied on ${top}<small>${who.map(p=>esc(p.name)).join(' and ')} are level. Play another round.</small>`}
+    $('list').innerHTML=playing().map(p=>{
+      const e=G.round[p.id],t=G.total[p.id];
+      return `<li><button class="p ${who.includes(p)?'lead':''}" data-p="${p.id}" ${G.over?'disabled':''}><b>${esc(p.name)}</b>${G.over?'<span></span>':e?`<span class="tag">+${score(e)}</span>`:'<span class="tag w">Score</span>'}<strong>${t}</strong><span class="bar"><i style="width:${Math.min(100,t/S.target*100)}%"></i></span></button></li>`}).join('');
+    $('foot').hidden=false;$('end').disabled=false;$('end').textContent=G.over?'Exit game':`Finish round ${G.no}`;
+    return;
+  }
+  $('sub').textContent=any?'Tap a name to sit them out':'';
+  $('list').innerHTML=S.players.map(p=>editing
+    ?`<li class="ed"><input id="n${p.id}" data-name="${p.id}" value="${esc(p.name)}" maxlength="30" aria-label="Name"><button data-del="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`
+    :`<li><button class="p" data-in="${p.id}" aria-pressed="${!p.out}"><span class="tick"></span><b>${esc(p.name)}</b><span>${p.wins} ${p.wins===1?'win':'wins'}</span></button></li>`).join('');
+  if(document.activeElement!==$('target'))$('target').value=S.target;
+  $('foot').hidden=!any||editing;$('end').disabled=S.players.every(p=>p.out);$('end').textContent='Start game';
+}
+const commit=()=>{save();render()};
+
+function open(id){
+  at=id;const p=playing(),nx=p[p.findIndex(x=>x.id===id)+1];
+  $('who').textContent=p.find(x=>x.id===id).name;
+  $('typed').value=G.round[id]?.typed??'';
+  $('next').textContent=nx?`Next: ${nx.name}`:'Done';$('next').dataset.to=nx?.id??'';$('done').hidden=!nx;
+  sheet();if(!$('sheet').open)$('sheet').showModal();
+  $('typed').focus();$('typed').select();
+}
+function sheet(){
+  const e=G.round[at];$('pts').textContent=score(e);
+  document.querySelectorAll('#mods button').forEach(b=>b.setAttribute('aria-pressed',!!e?.mods.includes(b.dataset.m)));
+}
+const put=(typed,mods)=>{if(typed==null&&!mods.length)delete G.round[at];else G.round[at]={typed,mods};sheet();render()};
+const ask=(q,y,f)=>{$('q').textContent=q;$('yes').textContent=y;onYes=f;$('ask').showModal()};
+const exit=()=>{G=null;render();scrollTo(0,0)};
+
+$('mods').innerHTML=MODS.map(m=>`<button type="button" data-m="${m}">${m==='+15'?'Flip 7 +15':m}</button>`).join('');
+// Stops the buttons taking focus, so the keyboard stays up.
+$('sheet').onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()};
+$('mods').onclick=e=>{const m=e.target.closest('button')?.dataset.m;if(!m)return;
+  const r=G.round[at],a=r?.mods||[];put(r?.typed??null,a.includes(m)?a.filter(x=>x!==m):[...a,m])};
+$('typed').oninput=e=>{const v=e.target.value.replace(/\D/g,'');if(v!==e.target.value)e.target.value=v;put(v===''?null:+v,G.round[at]?.mods||[])};
+$('sheet').querySelector('form').onsubmit=e=>{e.preventDefault();const to=$('next').dataset.to;to?open(+to):$('sheet').close()};
+$('done').onclick=()=>$('sheet').close();
+$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').close()};
+$('sheet').onclose=()=>{at=null};
+
+$('add').onsubmit=e=>{e.preventDefault();const n=$('name').value.trim();if(!n)return;S.players.push({id:S.n++,name:n,wins:0});$('name').value='';commit();$('name').focus()};
+$('list').onclick=e=>{const d=e.target.closest('button')?.dataset;if(!d)return;
+  if(d.p)return open(+d.p);
+  const p=S.players.find(x=>x.id===+(d.in||d.del));
+  if(d.in){p.out=!p.out;return commit()}
+  ask(`Remove ${p.name} and their wins?`,'Remove',()=>{S.players=S.players.filter(x=>x!==p);commit()})};
+$('list').oninput=e=>{const p=S.players.find(x=>x.id===+e.target.dataset.name),v=e.target.value.trim();if(p&&v){p.name=v;save()}};
+$('edit').onclick=()=>{editing=!editing;render()};
+$('target').oninput=e=>{const v=parseInt(e.target.value,10);if(v>0){S.target=v;save()}};
+$('target').onblur=render;
+$('end').onclick=()=>{
+  if(!G){const ids=S.players.filter(p=>!p.out).map(p=>p.id);G={ids,total:Object.fromEntries(ids.map(i=>[i,0])),round:{},no:1,over:false}}
+  else if(G.over)return exit();
+  else{
+    G.ids.forEach(i=>G.total[i]+=score(G.round[i]));G.round={};
+    const {top,who}=best();
+    if(top>=S.target&&who.length===1){G.over=true;who[0].wins++;save()}else G.no++;
+  }
+  render();scrollTo(0,0)};
+$('exit').onclick=()=>ask('Exit this game? Its scores will be lost.','Exit game',exit);
+$('no').onclick=()=>$('ask').close();
+$('yes').onclick=()=>{$('ask').close();onYes?.()};
+
+const start=d=>{
+  let s=d?.S;if(!s)try{s=JSON.parse(localStorage.getItem(KEY))}catch{}
+  // Also reads what the first version saved, keeping its players and target.
+  if(s?.players)S={target:s.target||200,n:s.n||1,players:s.players.map(p=>({id:p.id,name:p.name,wins:p.wins||0,out:!!p.out}))};
+  if(d?.G)G=d.G;
+  if(d?.name)$('name').value=d.name;
+  commit();
+  if(G&&d?.at)open(d.at);
+};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S,G,at,name:$('name').value}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script></body></html>
