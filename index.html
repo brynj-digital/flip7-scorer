@@ -31,7 +31,8 @@ header p{margin:4px 0 0;font-weight:500}
 .p b{font-size:19px;overflow-wrap:anywhere}.p strong{font-size:30px;font-weight:800;line-height:1;min-width:2ch;text-align:right}
 .tag{font-size:15px;font-weight:700;border-radius:99px;padding:5px 11px;background:var(--line);white-space:nowrap}.tag.b{background:var(--hot);color:#fff}.tag.w{background:none;border:2px dashed var(--soft);color:var(--soft);padding:3px 9px}
 .bar{grid-column:1/-1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:#0c8a86;border-radius:9px}.lead .bar i{background:var(--hot)}
-.ed{display:flex;gap:8px}
+.ed{display:flex;gap:8px}.grip{background:none;color:var(--on);width:44px;margin-left:-10px;margin-right:-6px;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.drag{position:relative;z-index:1;filter:drop-shadow(0 6px 8px #0005)}.drag .grip{cursor:grabbing}
 #add{display:flex;gap:8px;margin-top:12px}#add button{flex:none}
 #empty{font-size:18px;margin:0 0 4px;max-width:32ch}
 </style>
@@ -83,7 +84,7 @@ dialog::backdrop{background:#021a19b0}
 const $=i=>document.getElementById(i),KEY='flip7-scorer-v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const PEN=icon('M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19zM14.5 6l3.5 3.5'),TICK=icon('M5 12.5l4.5 4.5L19 7'),BIN=icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5');
+const PEN=icon('M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19zM14.5 6l3.5 3.5'),TICK=icon('M5 12.5l4.5 4.5L19 7'),GRIP=icon('M5 8h14M5 12h14M5 16h14'),BIN=icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5');
 const MODS=['x2','+2','+4','+6','+8','+10','+15'];
 // S is saved on the phone: players, their wins and the target. G is the game in play and is never saved.
 let S={target:200,players:[],n:1},G=null,at=null,editing=false,onYes=null;
@@ -107,9 +108,9 @@ function render(){
     $('foot').hidden=false;$('end').disabled=false;$('end').textContent=G.over?'Exit game':`Finish round ${G.no}`;
     return;
   }
-  $('sub').textContent=editing?'Rename or remove players':any?'Tap a name to sit them out':'';
+  $('sub').textContent=editing?'Drag to reorder, rename or remove':any?'Tap a name to sit them out':'';
   $('list').innerHTML=S.players.map(p=>editing
-    ?`<li class="ed"><input id="n${p.id}" data-name="${p.id}" value="${esc(p.name)}" maxlength="30" aria-label="Name"><button class="ic" data-del="${p.id}" aria-label="Remove ${esc(p.name)}">${BIN}</button></li>`
+    ?`<li class="ed" data-id="${p.id}"><button class="ic grip" aria-label="Move ${esc(p.name)}. Drag, or use the up and down arrow keys">${GRIP}</button><input id="n${p.id}" data-name="${p.id}" value="${esc(p.name)}" maxlength="30" aria-label="Name"><button class="ic" data-del="${p.id}" aria-label="Remove ${esc(p.name)}">${BIN}</button></li>`
     :`<li><button class="p" data-in="${p.id}" aria-pressed="${!p.out}"><span class="tick"></span><b>${esc(p.name)}</b><span>${p.wins} ${p.wins===1?'win':'wins'}</span></button></li>`).join('');
   if(document.activeElement!==$('target'))$('target').value=S.target;
   $('foot').hidden=!any||editing;$('end').disabled=S.players.every(p=>p.out);$('end').textContent='Start game';
@@ -146,10 +147,27 @@ $('sheet').onclose=()=>{at=null};
 $('add').onsubmit=e=>{e.preventDefault();const n=$('name').value.trim();if(!n)return;S.players.push({id:S.n++,name:n,wins:0});$('name').value='';commit();$('name').focus()};
 $('list').onclick=e=>{const d=e.target.closest('button')?.dataset;if(!d)return;
   if(d.p)return open(+d.p);
-  const p=S.players.find(x=>x.id===+(d.in||d.del));
+  const p=S.players.find(x=>x.id===+(d.in||d.del));if(!p)return;
   if(d.in){p.out=!p.out;return commit()}
   ask(`Remove ${p.name} and their wins?`,'Remove',()=>{S.players=S.players.filter(x=>x!==p);commit()})};
 $('list').oninput=e=>{const p=S.players.find(x=>x.id===+e.target.dataset.name),v=e.target.value.trim();if(p&&v){p.name=v;save()}};
+// Dragging moves the neighbours around the held row, since moving the row itself would drop the touch.
+let held=null;
+$('list').onpointerdown=e=>{const g=e.target.closest('.grip');if(!g||held||e.button)return;
+  const li=g.closest('li');held={li,id:e.pointerId,off:e.clientY-li.getBoundingClientRect().top};
+  g.setPointerCapture(e.pointerId);li.classList.add('drag')};
+$('list').onpointermove=e=>{if(!held||e.pointerId!==held.id)return;
+  if(e.clientY<60)scrollBy(0,-10);else if(e.clientY>innerHeight-60)scrollBy(0,10);
+  const {li,off}=held,want=e.clientY-off;li.style.transform='';
+  for(let n;(n=li.previousElementSibling)&&want<n.getBoundingClientRect().top+n.offsetHeight/2;)li.after(n);
+  for(let n;(n=li.nextElementSibling)&&want+li.offsetHeight>n.getBoundingClientRect().top+n.offsetHeight/2;)li.before(n);
+  li.style.transform=`translateY(${want-li.getBoundingClientRect().top}px)`};
+const drop=e=>{if(!held||e.pointerId!==held.id)return;held=null;
+  const o=[...$('list').children].map(l=>+l.dataset.id);S.players.sort((a,b)=>o.indexOf(a.id)-o.indexOf(b.id));commit()};
+$('list').onpointerup=drop;$('list').onpointercancel=drop;
+$('list').onkeydown=e=>{const li=e.target.closest('.grip')?.closest('li'),d={ArrowUp:-1,ArrowDown:1}[e.key];if(!li||!d)return;e.preventDefault();
+  const i=S.players.findIndex(p=>p.id===+li.dataset.id),j=i+d;if(j<0||j>=S.players.length)return;
+  [S.players[i],S.players[j]]=[S.players[j],S.players[i]];commit();$('list').children[j].querySelector('.grip').focus()};
 $('edit').onclick=()=>{editing=!editing;render()};
 $('target').oninput=e=>{const v=parseInt(e.target.value,10);if(v>0){S.target=v;save()}};
 $('target').onblur=render;
